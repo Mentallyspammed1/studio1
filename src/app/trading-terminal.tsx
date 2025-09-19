@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
@@ -54,6 +55,18 @@ const initialAppState: AppState = {
   symbols: ['BTCUSDT'],
 };
 
+const timeframes = [
+  { value: '1', label: '1m' },
+  { value: '5', label: '5m' },
+  { value: '15', label: '15m' },
+  { value: '30', label: '30m' },
+  { value: '60', label: '1h' },
+  { value: '240', label: '4h' },
+  { value: 'D', label: '1d' },
+  { value: 'W', label: '1w' },
+];
+
+
 export function TradingTerminal() {
   const [state, setState] = useState<AppState>(initialAppState);
   const [config, setConfig] = useLocalStorage('geminiTradeConfig', {
@@ -83,6 +96,19 @@ export function TradingTerminal() {
       logs: [{ id: Date.now(), timestamp: new Date().toLocaleTimeString(), message, type }, ...prev.logs.slice(0, 99)]
     }));
   }, []);
+  
+  const fetchKlines = useCallback(async (symbol: string, timeframe: string) => {
+    try {
+      addLog(`Fetching klines for ${symbol} (${timeframe})...`, 'info');
+      const klineData = await getKlines(config.tradingMode as 'testnet' | 'mainnet', symbol, timeframe, config.bybitApiKey, config.bybitApiSecret);
+      setState(prev => ({ ...prev, klines: klineData }));
+      addLog(`Successfully fetched ${klineData.length} klines.`, 'success');
+    } catch (e) {
+      const error = e instanceof Error ? e.message : 'Unknown error fetching klines';
+      addLog(`Failed to fetch klines: ${error}`, 'error');
+      toast({ variant: 'destructive', title: 'Kline Fetch Failed', description: error });
+    }
+  }, [config.tradingMode, config.bybitApiKey, config.bybitApiSecret, addLog, toast]);
 
   const handleConnect = useCallback(async () => {
     const isPrivate = !!(config.bybitApiKey && config.bybitApiSecret);
@@ -97,8 +123,7 @@ export function TradingTerminal() {
       toast({ title: 'Connection Successful', description: `Connected to Bybit API (${isPrivate ? 'Private' : 'Public'}).` });
       addLog(`Successfully connected to Bybit (${isPrivate ? 'Private' : 'Public'}).`, 'success');
       
-      const klineData = await getKlines(config.tradingMode as 'testnet' | 'mainnet', state.currentSymbol, state.currentTimeframe, config.bybitApiKey, config.bybitApiSecret);
-      setState(prev => ({ ...prev, klines: klineData }));
+      fetchKlines(state.currentSymbol, state.currentTimeframe);
       
       if (isPrivate) {
         const accountData = await getAccountData(config.bybitApiKey, config.bybitApiSecret, config.tradingMode as 'testnet' | 'mainnet', state.currentSymbol);
@@ -118,7 +143,7 @@ export function TradingTerminal() {
       toast({ variant: 'destructive', title: 'Connection Failed', description: error });
       addLog(`Connection failed: ${error}`, 'error');
     }
-  }, [config, state.currentSymbol, state.currentTimeframe, addLog, toast]);
+  }, [config, state.currentSymbol, state.currentTimeframe, addLog, toast, fetchKlines]);
   
   const handleAnalyze = async () => {
     if (!config.geminiApiKey) {
@@ -236,6 +261,16 @@ export function TradingTerminal() {
     low: k.low,
     close: k.close
   })), [state.klines]);
+  
+  const handleSymbolChange = (symbol: string) => {
+    setState(prev => ({...prev, currentSymbol: symbol, klines: [] }));
+    fetchKlines(symbol, state.currentTimeframe);
+  }
+  
+  const handleTimeframeChange = (timeframe: string) => {
+    setState(prev => ({...prev, currentTimeframe: timeframe, klines: [] }));
+    fetchKlines(state.currentSymbol, timeframe);
+  }
 
   return (
     <>
@@ -272,6 +307,26 @@ export function TradingTerminal() {
        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
         <div className="lg:col-span-2 space-y-8">
           <Card className="glowing-card h-[400px] md:h-[500px] p-2 md:p-4">
+            <div className="flex flex-col sm:flex-row gap-2 mb-2 px-2">
+              <Select onValueChange={handleSymbolChange} defaultValue={state.currentSymbol} value={state.currentSymbol}>
+                  <SelectTrigger className="w-full sm:w-[180px]">
+                      <SelectValue placeholder="Select Symbol" />
+                  </SelectTrigger>
+                  <SelectContent>
+                      <ScrollArea className="h-72">
+                          {state.symbols.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                      </ScrollArea>
+                  </SelectContent>
+              </Select>
+              <Select onValueChange={handleTimeframeChange} defaultValue={state.currentTimeframe} value={state.currentTimeframe}>
+                  <SelectTrigger className="w-full sm:w-[120px]">
+                      <SelectValue placeholder="Timeframe" />
+                  </SelectTrigger>
+                  <SelectContent>
+                      {timeframes.map(tf => <SelectItem key={tf.value} value={tf.value}>{tf.label}</SelectItem>)}
+                  </SelectContent>
+              </Select>
+            </div>
             <PriceChart data={formattedKlines} />
           </Card>
           <Card className="glowing-card p-4 md:p-6">
@@ -381,3 +436,5 @@ export function TradingTerminal() {
     </>
   );
 }
+
+    

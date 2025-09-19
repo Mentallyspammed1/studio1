@@ -1,3 +1,4 @@
+
 // src/components/gemini-trade/price-chart.tsx
 "use client";
 import React, { useEffect, useRef, memo } from 'react';
@@ -15,11 +16,17 @@ const ChartComponent: React.FC<PriceChartProps> = ({ data }) => {
   useEffect(() => {
     if (!chartContainerRef.current) return;
 
+    // Adjust the height calculation here
+    const parentHeight = chartContainerRef.current.parentElement?.clientHeight ?? 500;
+    const controlsHeight = 50; // Approximate height of symbol/timeframe selectors
+    const chartHeight = parentHeight - controlsHeight;
+
+
     chartRef.current = createChart(chartContainerRef.current, {
         width: chartContainerRef.current.clientWidth,
-        height: chartContainerRef.current.clientHeight,
+        height: chartHeight,
         layout: {
-            background: { type: ColorType.Solid, color: '#121829' },
+            background: { type: ColorType.Solid, color: 'transparent' },
             textColor: 'rgba(255, 255, 255, 0.9)',
         },
         grid: {
@@ -50,7 +57,9 @@ const ChartComponent: React.FC<PriceChartProps> = ({ data }) => {
 
     const handleResize = () => {
         if (chartRef.current && chartContainerRef.current) {
-            chartRef.current.resize(chartContainerRef.current.clientWidth, chartContainerRef.current.clientHeight);
+            const parentHeight = chartContainerRef.current.parentElement?.clientHeight ?? 500;
+            const newChartHeight = parentHeight - controlsHeight;
+            chartRef.current.resize(chartContainerRef.current.clientWidth, newChartHeight);
         }
     };
     window.addEventListener('resize', handleResize);
@@ -74,3 +83,5 @@ const ChartComponent: React.FC<PriceChartProps> = ({ data }) => {
 };
 
 export const PriceChart = memo(ChartComponent);
+
+    
