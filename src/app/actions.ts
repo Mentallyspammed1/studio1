@@ -16,41 +16,47 @@ async function signRequest(
 async function bybitRequest(
   method: 'GET' | 'POST',
   endpoint: string,
-  apiKey: string,
-  apiSecret: string,
   tradingMode: 'testnet' | 'mainnet',
-  params: Record<string, any> = {}
+  params: Record<string, any> = {},
+  apiKey?: string,
+  apiSecret?: string,
 ) {
-  if (!apiKey || !apiSecret) {
-    throw new Error("API credentials are not provided.");
-  }
   const timestamp = Date.now().toString();
   const recvWindow = '10000';
   
   const headers = new Headers({
     'Content-Type': 'application/json',
-    'X-BAPI-API-KEY': apiKey,
-    'X-BAPI-TIMESTAMP': timestamp,
-    'X-BAPI-RECV-WINDOW': recvWindow,
   });
 
   let signaturePayload: string;
   let url = `${API_URLS[tradingMode]}${endpoint}`;
   let body: string | undefined = undefined;
 
-  if (method === 'GET') {
+  if (apiKey && apiSecret) {
+    headers.set('X-BAPI-API-KEY', apiKey);
+    headers.set('X-BAPI-TIMESTAMP', timestamp);
+    headers.set('X-BAPI-RECV-WINDOW', recvWindow);
+
+    if (method === 'GET') {
+      const query = new URLSearchParams(params).toString();
+      signaturePayload = timestamp + apiKey + recvWindow + query;
+      if (query) {
+        url += `?${query}`;
+      }
+    } else {
+      body = JSON.stringify(params);
+      signaturePayload = timestamp + apiKey + recvWindow + body;
+    }
+    
+    const signature = await signRequest(signaturePayload, apiSecret);
+    headers.set('X-BAPI-SIGN', signature);
+  } else {
+    // Public request
     const query = new URLSearchParams(params).toString();
-    signaturePayload = timestamp + apiKey + recvWindow + query;
     if (query) {
       url += `?${query}`;
     }
-  } else {
-    body = JSON.stringify(params);
-    signaturePayload = timestamp + apiKey + recvWindow + body;
   }
-  
-  const signature = await signRequest(signaturePayload, apiSecret);
-  headers.set('X-BAPI-SIGN', signature);
   
   try {
     const response = await fetch(url, {
@@ -72,11 +78,11 @@ async function bybitRequest(
 }
 
 export async function getValidSymbols(
-  apiKey: string,
-  apiSecret: string,
-  tradingMode: 'testnet' | 'mainnet'
+  tradingMode: 'testnet' | 'mainnet',
+  apiKey?: string,
+  apiSecret?: string
 ) {
-  const result = await bybitRequest('GET', '/v5/market/instruments-info', apiKey, apiSecret, tradingMode, { category: 'linear' });
+  const result = await bybitRequest('GET', '/v5/market/instruments-info', tradingMode, { category: 'linear' }, apiKey, apiSecret);
   const symbols = result.list
     .filter((s: any) => s.status === 'Trading' && s.quoteCoin === 'USDT')
     .map((s: any) => s.symbol)
@@ -85,18 +91,18 @@ export async function getValidSymbols(
 }
 
 export async function getKlines(
-  apiKey: string,
-  apiSecret: string,
   tradingMode: 'testnet' | 'mainnet',
   symbol: string,
-  interval: string
+  interval: string,
+  apiKey?: string,
+  apiSecret?: string,
 ) {
-  const result = await bybitRequest('GET', '/v5/market/kline', apiKey, apiSecret, tradingMode, {
+  const result = await bybitRequest('GET', '/v5/market/kline', tradingMode, {
     category: 'linear',
     symbol,
     interval,
     limit: 200,
-  });
+  }, apiKey, apiSecret);
   return result.list.map((k: any) => ({
       time: parseInt(k[0]),
       open: parseFloat(k[1]),
@@ -114,10 +120,10 @@ export async function getAccountData(
   symbol: string
 ) {
   const [balance, positions, openOrders, tradeHistory] = await Promise.all([
-    bybitRequest('GET', '/v5/account/wallet-balance', apiKey, apiSecret, tradingMode, { accountType: 'UNIFIED', coin: 'USDT' }),
-    bybitRequest('GET', '/v5/position/list', apiKey, apiSecret, tradingMode, { category: 'linear', symbol }),
-    bybitRequest('GET', '/v5/order/realtime', apiKey, apiSecret, tradingMode, { category: 'linear', symbol }),
-    bybitRequest('GET', '/v5/execution/list', apiKey, apiSecret, tradingMode, { category: 'linear', symbol, limit: 50 })
+    bybitRequest('GET', '/v5/account/wallet-balance', tradingMode, { accountType: 'UNIFIED', coin: 'USDT' }, apiKey, apiSecret),
+    bybitRequest('GET', '/v5/position/list', tradingMode, { category: 'linear', symbol }, apiKey, apiSecret),
+    bybitRequest('GET', '/v5/order/realtime', tradingMode, { category: 'linear', symbol }, apiKey, apiSecret),
+    bybitRequest('GET', '/v5/execution/list', tradingMode, { category: 'linear', symbol, limit: 50 }, apiKey, apiSecret)
   ]);
 
   return {

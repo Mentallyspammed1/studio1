@@ -56,6 +56,8 @@ export interface AccountBalance {
 }
 
 export interface Indicators {
+  sma: number | null;
+  ema: number | null;
   rsi: number | null;
   macd: {
     macd: number | null;
@@ -68,7 +70,19 @@ export interface Indicators {
     lower: number | null;
     width: number | null;
   } | null;
-  volume: number | null;
+  stoch: {
+    k: number | null;
+    d: number | null;
+  } | null;
+  atr: number | null;
+  obv: number | null;
+  ichimoku: {
+    conversion: number | null;
+    base: number | null;
+    spanA: number | null;
+    spanB: number | null;
+  } | null;
+  vwap: number | null;
 }
 
 export interface PerformanceMetrics {
