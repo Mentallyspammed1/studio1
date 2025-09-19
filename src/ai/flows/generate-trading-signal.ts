@@ -53,14 +53,33 @@ const GenerateTradingSignalInputSchema = z.object({
   timeframe: z.string().describe('Timeframe'),
   accountEquity: z.number().describe('Current account equity'),
   customInstructions: z.string().optional().describe('Custom instructions from user'),
-  rsi: z.number().nullable().describe('Relative Strength Index value'),
+  sma: z.number().nullable().describe('Simple Moving Average'),
+  ema: z.number().nullable().describe('Exponential Moving Average'),
+  rsi: z.number().nullable().describe('Relative Strength Index'),
   macd: z.object({
     macd: z.number().nullable(),
     signal: z.number().nullable(),
     histogram: z.number().nullable(),
-  }).nullable().describe('Moving Average Convergence Divergence values'),
-  bbWidth: z.number().nullable().describe('Bollinger Bands width value'),
-  volume: z.number().nullable().describe('Volume value'),
+  }).nullable().describe('Moving Average Convergence Divergence'),
+  bb: z.object({
+      upper: z.number().nullable(),
+      middle: z.number().nullable(),
+      lower: z.number().nullable(),
+      width: z.number().nullable()
+  }).nullable().describe('Bollinger Bands'),
+  stoch: z.object({
+      k: z.number().nullable(),
+      d: z.number().nullable()
+  }).nullable().describe('Stochastic Oscillator'),
+  atr: z.number().nullable().describe('Average True Range'),
+  obv: z.number().nullable().describe('On-Balance Volume'),
+  ichimoku: z.object({
+      conversion: z.number().nullable(),
+      base: z.number().nullable(),
+      spanA: z.number().nullable(),
+      spanB: z.number().nullable()
+  }).nullable().describe('Ichimoku Cloud'),
+  vwap: z.number().nullable().describe('Volume Weighted Average Price'),
 });
 
 export type GenerateTradingSignalInput = z.infer<typeof GenerateTradingSignalInputSchema>;
@@ -91,21 +110,34 @@ Symbol: {{{symbol}}}
 Timeframe: {{{timeframe}}}
 Trading Strategy: {{{analysisMode}}}
 
-Market Data:
+**Market Data:**
 Latest Price: {{#if klines}}{{{klines.[0].close}}}{{else}}N/A{{/if}}
-Volume: {{volume}}
 Order Book (Top 5 Bids): {{#each orderBookBids}}{{{price}}}@{{{size}}} {{/each}}
 Order Book (Top 5 Asks): {{#each orderBookAsks}}{{{price}}}@{{{size}}} {{/each}}
-Technical Indicators:
-RSI: {{rsi}}
-MACD: macd={{{macd.macd}}}, signal={{{macd.signal}}}, histogram={{{macd.histogram}}}
-Bollinger Band Width: {{bbWidth}}
 Current Position Size: {{{currentPositionSize}}}
 Account Equity: {{{accountEquity}}}
 
-{% raw %}{{customInstructions}}{% endraw %}
+**Technical Indicators:**
+SMA (20): {{sma}}
+EMA (20): {{ema}}
+RSI (14): {{rsi}}
+MACD (12, 26, 9): macd={{macd.macd}}, signal={{macd.signal}}, histogram={{macd.histogram}}
+Bollinger Bands (20, 2): upper={{bb.upper}}, middle={{bb.middle}}, lower={{bb.lower}}, width={{bb.width}}
+Stochastic (14, 3): k={{stoch.k}}, d={{stoch.d}}
+ATR (14): {{atr}}
+OBV: {{obv}}
+Ichimoku (9, 26, 52): conversion={{ichimoku.conversion}}, base={{ichimoku.base}}, spanA={{ichimoku.spanA}}, spanB={{ichimoku.spanB}}
+VWAP: {{vwap}}
 
+{{#if customInstructions}}
+**Custom Instructions:**
+{{{customInstructions}}}
+{{/if}}
+
+Consider all available data, including price action, order book depth, and the full range of technical indicators to form your analysis. Pay special attention to confluence between indicators.
+Base your reasoning on the provided data.
 Consider risk management and current account equity when determining quantity.
+
 Provide ONLY the JSON object. Do not include any other text or formatting.`,
 });
 

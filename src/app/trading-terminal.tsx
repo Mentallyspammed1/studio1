@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { Header } from "@/components/gemini-trade/header";
 import { PerformanceMetrics } from "@/components/gemini-trade/performance-metrics";
+import { PriceChart } from "@/components/gemini-trade/price-chart";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -10,16 +11,18 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Bot, Check, Info, Loader2, Search, Settings, X, Cpu } from "lucide-react";
+import { Bot, Check, Info, Loader2, Search, Settings, X, Cpu, BookUser, History, ListOrdered, FileText } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import useLocalStorage from "@/hooks/use-local-storage";
 import { generateTradingSignal } from "@/ai/flows/generate-trading-signal";
 import { useToast } from "@/hooks/use-toast";
-import type { AppState, ConnectionStatus } from "@/lib/definitions";
+import type { AppState, Kline } from "@/lib/definitions";
 import { getValidSymbols, getKlines, getAccountData } from "./actions";
 import { calculateIndicators } from "@/lib/indicators";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
 
 const initialAppState: AppState = {
   status: 'disconnected',
@@ -139,10 +142,7 @@ export function TradingTerminal() {
         timeframe: state.currentTimeframe,
         accountEquity: parseFloat(state.accountBalance?.equity || '0'),
         customInstructions,
-        rsi: state.indicators.rsi,
-        macd: state.indicators.macd,
-        bbWidth: state.indicators.bb?.width || null,
-        volume: state.klines.length > 0 ? state.klines[state.klines.length-1].volume : null,
+        ...state.indicators,
       });
       
       setState(prev => ({...prev, aiSignal: signal}));
@@ -180,7 +180,7 @@ export function TradingTerminal() {
       const data = JSON.parse(event.data);
       if (data.topic?.startsWith('kline')) {
         const kline = data.data[0];
-        const newKline = {
+        const newKline: Kline = {
           time: parseInt(kline.start),
           open: parseFloat(kline.open),
           high: parseFloat(kline.high),
@@ -229,6 +229,14 @@ export function TradingTerminal() {
 
   }, [state.currentSymbol, state.currentTimeframe, config.tradingMode, addLog]);
 
+  const formattedKlines = useMemo(() => state.klines.map(k => ({
+    time: k.time / 1000,
+    open: k.open,
+    high: k.high,
+    low: k.low,
+    close: k.close
+  })), [state.klines]);
+
   return (
     <>
       <Header />
@@ -261,73 +269,113 @@ export function TradingTerminal() {
         </div>
       </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
-        <Card className="glowing-card p-4 md:p-6 lg:col-span-2">
-          <h2 className="text-xl font-semibold flex items-center gap-2 mb-4">
-            <Bot className="w-6 h-6" /> AI Analysis & Trading Signals
-          </h2>
-          
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <div>
-              <Label htmlFor="analysisMode">Analysis Mode</Label>
-              <Select defaultValue="balanced" id="analysisMode">
-                <SelectTrigger><SelectValue/></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="conservative">Conservative</SelectItem>
-                  <SelectItem value="balanced">Balanced</SelectItem>
-                  <SelectItem value="aggressive">Aggressive</SelectItem>
-                  <SelectItem value="scalping">Scalping</SelectItem>
-                  <SelectItem value="swing">Swing Trading</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-             <div className="flex items-end">
-              <Button className="w-full btn-gradient-primary" onClick={handleAnalyze} disabled={state.isAnalyzing || !apiStatus.gemini}>
-                {state.isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
-                 Analyze Market
-              </Button>
-            </div>
-          </div>
-          
-          {state.aiSignal && (
-            <div className="mt-4 p-4 rounded-lg bg-secondary">
-                <h3 className="font-semibold mb-2">AI Signal Received:</h3>
-                <div className="font-code bg-background/50 p-3 rounded-md text-sm whitespace-pre-wrap">
-                    <p><span className="font-bold text-primary">Action:</span> {state.aiSignal.action}</p>
-                    <p><span className="font-bold text-primary">Quantity:</span> {state.aiSignal.quantity}</p>
-                    <p><span className="font-bold text-primary">Confidence:</span> {state.aiSignal.confidence}</p>
-                    <p><span className="font-bold text-primary">Reason:</span> {state.aiSignal.reason}</p>
-                </div>
-            </div>
-          )}
-          
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-              <Button className="btn-gradient-success" disabled={!state.aiSignal || state.aiSignal.action !== 'BUY'}>Execute Buy</Button>
-              <Button className="btn-gradient-danger" disabled={!state.aiSignal || state.aiSignal.action !== 'SELL'}>Execute Sell</Button>
-              <Button variant="secondary" disabled={!state.aiSignal || state.aiSignal.action !== 'HOLD'}>Acknowledge Hold</Button>
-          </div>
-        </Card>
-
-        <Card className="glowing-card p-4 md:p-6">
-          <h2 className="text-xl font-semibold flex items-center gap-2 mb-4">
-            <Cpu className="w-6 h-6" /> Technical Indicators
-          </h2>
-          <div className="space-y-2 text-sm font-code">
-            {Object.entries(state.indicators).map(([key, value]) => (
-              <div key={key} className="flex justify-between items-center">
-                <span className="text-muted-foreground uppercase">{key}</span>
-                <span className="font-semibold">
-                  {
-                    value === null ? 'N/A' :
-                    typeof value === 'number' ? value.toFixed(2) :
-                    'object' && value && 'close' in value ? `${(value as any).close.toFixed(2)}` : // For Ichimoku, VWAP
-                    'object' && value && 'k' in value ? `K:${(value as any).k.toFixed(2)} D:${(value as any).d.toFixed(2)}` : // For Stoch
-                    'object' ? '...' : 'N/A'
-                  }
-                </span>
+       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-8">
+        <div className="lg:col-span-2 space-y-8">
+          <Card className="glowing-card h-[400px] md:h-[500px] p-2 md:p-4">
+            <PriceChart data={formattedKlines} />
+          </Card>
+          <Card className="glowing-card p-4 md:p-6">
+             <h2 className="text-xl font-semibold flex items-center gap-2 mb-4">
+              <Bot className="w-6 h-6" /> AI Analysis & Trading Signals
+            </h2>
+            
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+              <div>
+                <Label htmlFor="analysisMode">Analysis Mode</Label>
+                <Select defaultValue="balanced" id="analysisMode">
+                  <SelectTrigger><SelectValue/></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="conservative">Conservative</SelectItem>
+                    <SelectItem value="balanced">Balanced</SelectItem>
+                    <SelectItem value="aggressive">Aggressive</SelectItem>
+                    <SelectItem value="scalping">Scalping</SelectItem>
+                    <SelectItem value="swing">Swing Trading</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-            ))}
-          </div>
+               <div className="flex items-end">
+                <Button className="w-full btn-gradient-primary" onClick={handleAnalyze} disabled={state.isAnalyzing || !apiStatus.gemini}>
+                  {state.isAnalyzing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Search className="mr-2 h-4 w-4" />}
+                   Analyze Market
+                </Button>
+              </div>
+            </div>
+            
+            {state.aiSignal && (
+              <div className="mt-4 p-4 rounded-lg bg-secondary">
+                  <h3 className="font-semibold mb-2">AI Signal Received:</h3>
+                  <div className="font-code bg-background/50 p-3 rounded-md text-sm whitespace-pre-wrap">
+                      <p><span className="font-bold text-primary">Action:</span> {state.aiSignal.action}</p>
+                      <p><span className="font-bold text-primary">Quantity:</span> {state.aiSignal.quantity}</p>
+                      <p><span className="font-bold text-primary">Confidence:</span> {state.aiSignal.confidence}</p>
+                      <p><span className="font-bold text-primary">Reason:</span> {state.aiSignal.reason}</p>
+                  </div>
+              </div>
+            )}
+            
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
+                <Button className="btn-gradient-success" disabled={!state.aiSignal || state.aiSignal.action !== 'BUY'}>Execute Buy</Button>
+                <Button className="btn-gradient-danger" disabled={!state.aiSignal || state.aiSignal.action !== 'SELL'}>Execute Sell</Button>
+                <Button variant="secondary" disabled={!state.aiSignal || state.aiSignal.action !== 'HOLD'}>Acknowledge Hold</Button>
+            </div>
+          </Card>
+        </div>
+
+        <Card className="glowing-card p-0 md:p-0">
+          <Tabs defaultValue="indicators" className="h-full flex flex-col">
+            <TabsList className="m-4">
+              <TabsTrigger value="indicators"><Cpu className="w-4 h-4 mr-2" />Indicators</TabsTrigger>
+              <TabsTrigger value="account"><BookUser className="w-4 h-4 mr-2" />Account</TabsTrigger>
+              <TabsTrigger value="logs"><FileText className="w-4 h-4 mr-2" />Logs</TabsTrigger>
+            </TabsList>
+            <TabsContent value="indicators" className="flex-grow p-4 pt-0">
+              <ScrollArea className="h-[calc(100vh-20rem)]">
+                <div className="space-y-2 text-sm font-code pr-4">
+                  {Object.entries(state.indicators).map(([key, value]) => (
+                    <div key={key} className="flex justify-between items-center">
+                      <span className="text-muted-foreground uppercase">{key}</span>
+                      <span className="font-semibold text-right">
+                        {
+                          value === null ? 'N/A' :
+                          typeof value === 'number' ? value.toFixed(4) :
+                          'macd' in value ? `M: ${value.macd?.toFixed(2)}, S: ${value.signal?.toFixed(2)}` :
+                          'upper' in value ? `U: ${value.upper?.toFixed(2)}, L: ${value.lower?.toFixed(2)}` :
+                          'k' in value ? `K: ${value.k?.toFixed(2)}, D: ${value.d?.toFixed(2)}` :
+                          'conversion' in value ? `C: ${value.conversion?.toFixed(2)}, B: ${value.base?.toFixed(2)}` :
+                          '...'
+                        }
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </ScrollArea>
+            </TabsContent>
+             <TabsContent value="account" className="flex-grow p-4 pt-0">
+                <ScrollArea className="h-[calc(100vh-20rem)]">
+                  <h3 className="font-semibold mb-2 flex items-center gap-2"><BookUser className="w-4 h-4" /> Positions</h3>
+                  {/* Positions Table */}
+                  <h3 className="font-semibold my-2 flex items-center gap-2"><ListOrdered className="w-4 h-4" /> Open Orders</h3>
+                  {/* Open Orders Table */}
+                  <h3 className="font-semibold my-2 flex items-center gap-2"><History className="w-4 h-4" /> Trade History</h3>
+                  {/* Trade History Table */}
+                </ScrollArea>
+             </TabsContent>
+            <TabsContent value="logs" className="flex-grow p-4 pt-0">
+              <ScrollArea className="h-[calc(100vh-20rem)] font-code text-xs">
+                {state.logs.map(log => (
+                  <div key={log.id} className="flex gap-2 items-start">
+                    <span className="text-muted-foreground">{log.timestamp}</span>
+                    <Badge variant={
+                      log.type === 'error' ? 'destructive' :
+                      log.type === 'success' ? 'default' :
+                      'secondary'
+                    } className="capitalize text-xs">{log.type}</Badge>
+                    <p className="flex-1">{log.message}</p>
+                  </div>
+                ))}
+              </ScrollArea>
+            </TabsContent>
+          </Tabs>
         </Card>
       </div>
     </>
