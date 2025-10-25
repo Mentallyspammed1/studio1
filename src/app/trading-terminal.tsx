@@ -393,10 +393,10 @@ export function TradingTerminal() {
                         {
                           value === null ? 'N/A' :
                           typeof value === 'number' ? value.toFixed(4) :
-                          'macd' in value ? `M: ${value.macd?.toFixed(2)}, S: ${value.signal?.toFixed(2)}` :
-                          'upper' in value ? `U: ${value.upper?.toFixed(2)}, L: ${value.lower?.toFixed(2)}` :
-                          'k' in value ? `K: ${value.k?.toFixed(2)}, D: ${value.d?.toFixed(2)}` :
-                          'conversion' in value ? `C: ${value.conversion?.toFixed(2)}, B: ${value.base?.toFixed(2)}` :
+                          'macd' in value && value.macd ? `M: ${value.macd?.toFixed(2)}, S: ${value.signal?.toFixed(2)}` :
+                          'upper' in value && value.upper ? `U: ${value.upper?.toFixed(2)}, L: ${value.lower?.toFixed(2)}` :
+                          'k' in value && value.k ? `K: ${value.k?.toFixed(2)}, D: ${value.d?.toFixed(2)}` :
+                          'conversion' in value && value.conversion ? `C: ${value.conversion?.toFixed(2)}, B: ${value.base?.toFixed(2)}` :
                           '...'
                         }
                       </span>
